@@ -57,7 +57,8 @@ const $=id=>document.getElementById(id)
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const {parts,images}=data, bound=new Map()
 const ids=p=>p.blocks.flatMap(b=>b.ids||[])
-const galleries=parts.flatMap(p=>p.blocks).filter(b=>b.kind==='gallery').length
+const albums=parts.flatMap(p=>p.blocks).filter(b=>b.kind==='gallery')
+const galleries=albums.length
 const label=i=>parts.length===1?'全文':parts.length===2?(i?'下半篇':'上半篇'):'第 '+(i+1)+' 段'
 const message=s=>$('notice').textContent=s
 const current=()=>Number($('view').value)
@@ -73,17 +74,21 @@ function compose(i,preview=false){
    const extra=preview?'loading="lazy" decoding="async" width="'+img.w+'" height="'+img.h+'" ':''
    return '<img '+extra+'data-w="'+img.w+'" alt="图 '+(k+1)+'" src="'+esc(src(k))+'" style="'+base+'width:100%;height:auto;display:block;border:0;">'
  }
+ const frame='border:1px solid #b7d3ce;background-color:#fff;'
  const content=parts[i].blocks.map(b=>{
-   if(b.kind==='heading')return para(esc(b.text),'padding:28px 5% 0;font-weight:700;font-size:21px;color:#0c665b;line-height:1.45;')
+   if(b.kind==='heading')return section(para('<span style="border-left:4px solid #0b8871;padding-left:10px;">'+esc(b.text)+'</span>','padding:0 0 9px;border-bottom:1px solid #b7d3ce;font-weight:700;font-size:20px;color:#0c665b;line-height:1.5;'),'padding:27px 4% 0;')
    if(b.kind==='text')return para(esc(b.text).replaceAll('\n','<br>'),'padding:15px 5% 0;font-size:16px;line-height:1.85;color:#253943;letter-spacing:.3px;')
    const note='color:#536a70;font-size:13px;line-height:1.65;text-align:center;'
-   let strip=''
+   let strip='',hint=''
    if(slide()&&b.kind==='gallery'){
      const frames=b.ids.map(k=>section(picture(k),'width:100%;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;')).join('')
-     strip=para('←　左右滑动查看 '+b.ids.length+' 张图片　→',note+'padding-bottom:7px;')+
+     const cue=b===albums[0]?'左右滑动查看 '+b.ids.length+' 张图片':'滑动查看图片'
+     hint=para('←　'+cue+'　→','font-size:12px;line-height:1.65;text-align:center;font-weight:500;padding:7px 2%;color:#0c665b;background-color:#eff8f6;border-bottom:1px solid #d2e6e1;')
+     strip=
        '<section data-ignore-width="1" '+(preview?'tabindex="0" aria-label="图片横滑区域" ':'')+'style="'+base+'width:100%;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;line-height:0;font-size:0;">'+frames+'</section>'
    }else strip=b.ids.map((k,j)=>section(picture(k),'line-height:0;'+(j?'padding-top:9px;':''))).join('')
-   return section(strip+(b.caption?para(esc(b.caption),note+'padding-top:7px;'):''),'padding:18px 4% 0;')
+   const inside=section(strip+(b.caption?para(esc(b.caption),note+'padding:7px 2% 1px;'):''),'padding:5px;')
+   return section(section(hint+inside,frame),'padding:18px 4% 0;')
  }).join('')
  return section(content,'background-color:#fff;font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;')
 }
