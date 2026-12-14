@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>公众号图文导入助手</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3f3;color:#162f36;font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main{max-width:1000px;padding:36px 24px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start;gap:48px}
+aside{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;padding:12px 6px 18px}
+header,nav,.part,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{font-size:14px;color:#17665e;font-weight:650}
+small{font-size:12px;font-weight:500;color:#5c7075}
+i{display:inline-block;background:#0d8b73;height:8px;width:8px;border-radius:50%;margin-right:6px}
+h1{margin:24px 0 8px;font-size:29px;line-height:1.36;letter-spacing:-.4px}
+p{margin:8px 0;color:#49646a}
+button,select{font:inherit;cursor:pointer;background:white;color:#13584f;border:1px solid #c9dedb;border-radius:9px;padding:6px 12px;font-size:14px;font-weight:600}
+button:hover{filter:brightness(.94)}
+button:focus-visible,select:focus-visible{outline:3px solid #f4ad45;outline-offset:1px}
+.line{margin:25px 0 12px}
+.part{width:100%;margin:9px 0;padding:15px 18px;background:#086858;color:white;font-size:16px;text-align:left;border:0}
+.part span{font-size:13px;font-weight:450;white-space:nowrap}
+.part.done{background:#234550}
+output{display:block;border-left:3px solid #54a699;padding:11px 16px;margin:16px 0 22px;background:#e0ecea;font-size:14px}
+details{border-top:1px solid #c9dad9;padding:13px 0}
+summary{cursor:pointer;font-weight:600}
+details p{font-size:14px}
+input{width:100%;padding:10px;border:1px solid #839f9c;border-radius:6px;font:inherit}
+nav{margin-bottom:12px;font-size:13px;color:#536c70}
+article{padding-bottom:28px;background:white;box-shadow:0 12px 35px #0a302513;border-radius:12px;overflow:hidden}
+section[tabindex]{scrollbar-width:thin;scrollbar-color:#b6cfca transparent}
+@media(max-width:760px){main{display:block;max-width:520px;padding:18px 14px}aside{position:static;max-height:none;padding:4px 2px 20px}h1{font-size:25px}.part{padding:13px}}
+</style>
+<main>
+<aside>
+<header><div>公众号图文导入助手</div><small><i></i>本地运行</small></header>
+<h1 id="heading"></h1>
+<p id="info"></p>
+<div class="line"><strong>按顺序粘贴到同一篇草稿</strong><select aria-label="图片布局" id="layout"><option value="slide">横滑图集</option><option value="plain">单栏图片</option></select></div>
+<div id="copies"></div>
+<output id="notice" aria-live="polite"></output>
+<details><summary>标题与摘要</summary><p id="title"></p><button id="copytitle">复制标题</button><div id="summarybox"><p id="summary"></p><button id="copysummary">复制摘要</button></div></details>
+<details><summary>粘贴后图片空白，或横滑失效</summary>
+<p>用桌面 Chrome 打开本地文件。若微信没有接收图片，可在临时草稿中按预览顺序上传这一段对应的图片，等上传完成后仅复制这些图片，粘贴到下方。核对顺序后再复制该段。</p>
+<label for="urls" id="range"></label><input id="urls" autocomplete="off" placeholder="粘贴微信中的图片，按顺序匹配">
+<p id="bound" role="status"></p><button id="reset">清除本段匹配</button>
+<p>只在内存中保存匹配结果，刷新后清空。预览使用本地图片。若横滑失效，改选「单栏图片」并重新复制。</p></details>
+<details><summary>检查粘回的草稿</summary><p>从微信复制整篇正文，粘贴到下框。这里只统计图片和横滑容器，请用手机确认实际显示与顺序。</p><input id="check" aria-label="粘贴整篇草稿" placeholder="在此粘贴以检查"><p id="result" role="status"></p></details>
+</aside>
+<div><nav><select id="view" aria-label="预览段落"></select><span>手机排版预览</span></nav><article id="paper"></article></div>
+</main>
+<script>
+'use strict'
+const data=__ARTICLE_JSON__
+const $=id=>document.getElementById(id)
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const {parts,images}=data, bound=new Map()
+const ids=p=>p.blocks.flatMap(b=>b.ids||[])
+const galleries=parts.flatMap(p=>p.blocks).filter(b=>b.kind==='gallery').length
+const label=i=>parts.length===1?'全文':parts.length===2?(i?'下半篇':'上半篇'):'第 '+(i+1)+' 段'
+const message=s=>$('notice').textContent=s
+const current=()=>Number($('view').value)
+const slide=()=>$('layout').value==='slide'
+function compose(i,preview=false){
+ const base='box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:0;'
+ const flow=base+'width:auto;white-space:normal;overflow-wrap:anywhere;'
+ const section=(s,css='')=>'<section style="'+flow+css+'">'+s+'</section>'
+ const para=(s,css)=>'<p style="'+flow+css+'">'+s+'</p>'
+ const src=k=>preview?images[k].src:bound.get(i)?.get(k)||images[k].src
+ const picture=k=>{
+   const img=images[k]
+   const extra=preview?'loading="lazy" decoding="async" width="'+img.w+'" height="'+img.h+'" ':''
+   return '<img '+extra+'data-w="'+img.w+'" alt="图 '+(k+1)+'" src="'+esc(src(k))+'" style="'+base+'width:100%;height:auto;display:block;border:0;">'
+ }
+ const content=parts[i].blocks.map(b=>{
+   if(b.kind==='heading')return para(esc(b.text),'padding:28px 5% 0;font-weight:700;font-size:21px;color:#0c665b;line-height:1.45;')
+   if(b.kind==='text')return para(esc(b.text).replaceAll('\n','<br>'),'padding:15px 5% 0;font-size:16px;line-height:1.85;color:#253943;letter-spacing:.3px;')
+   const note='color:#536a70;font-size:13px;line-height:1.65;text-align:center;'
+   let strip=''
+   if(slide()&&b.kind==='gallery'){
+     const frames=b.ids.map(k=>section(picture(k),'width:100%;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;')).join('')
+     strip=para('←　左右滑动查看 '+b.ids.length+' 张图片　→',note+'padding-bottom:7px;')+
+       '<section data-ignore-width="1" '+(preview?'tabindex="0" aria-label="图片横滑区域" ':'')+'style="'+base+'width:100%;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;line-height:0;font-size:0;">'+frames+'</section>'
+   }else strip=b.ids.map((k,j)=>section(picture(k),'line-height:0;'+(j?'padding-top:9px;':''))).join('')
+   return section(strip+(b.caption?para(esc(b.caption),note+'padding-top:7px;'):''),'padding:18px 4% 0;')
+ }).join('')
+ return section(content,'background-color:#fff;font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;')
+}
+function refreshBound(){
+ const i=current()
+ $('range').textContent=label(i)+' · 需要 '+ids(parts[i]).length+' 张，按图序匹配'
+ $('bound').textContent=bound.has(i)?'已匹配微信图片地址。请核对顺序。':'当前使用本地图片。'
+}
+function show(i){
+ $('view').value=String(i)
+ $('paper').innerHTML=compose(i,true)
+ refreshBound()
+}
+function copy(plain,html){
+ let ok=false
+ function write(e){
+   if(!e.clipboardData)return
+   e.preventDefault()
+   e.clipboardData.setData('text/plain',plain)
+   if(html)e.clipboardData.setData('text/html',html)
+   ok=true
+ }
+ document.addEventListener('copy',write,{once:true})
+ try{ok=document.execCommand('copy')&&ok}catch{ok=false}finally{document.removeEventListener('copy',write)}
+ if(!ok)message('复制失败。请在电脑 Chrome 中打开文件，允许复制后重试。')
+ return ok
+}
+function clearMark(i){
+ const btn=$('copies').children[i]
+ btn.classList.remove('done')
+ btn.firstElementChild.textContent='复制'+label(i)
+}
+function init(){
+ document.title=data.title+' · 公众号导入'
+ $('heading').textContent=data.title
+ $('info').textContent=parts.length+' 段　/　'+images.length+' 张图片　/　'+galleries+' 组图集'
+ $('layout').hidden=!galleries
+ $('summarybox').hidden=!data.summary
+ for(const key of ['title','summary']){
+   $(key).textContent=data[key]
+   $('copy'+key).onclick=()=>{if(copy(data[key]))message(key==='title'?'标题已复制。':'摘要已复制。')}
+ }
+ parts.forEach((p,i)=>{
+   $('view').add(new Option('预览'+label(i),String(i)))
+   const btn=document.createElement('button')
+   btn.className='part'
+   btn.append(document.createElement('b'),document.createElement('span'))
+   $('copies').append(btn)
+   clearMark(i)
+   btn.lastElementChild.textContent=ids(p).length+' 张 · 约 '+(p.bytes/1e6).toFixed(2)+' MB'
+   btn.onclick=()=>{
+     const txt=p.blocks.map(b=>b.text||b.caption).filter(Boolean).join('\n\n')
+     if(!copy(txt,compose(i)))return
+     btn.firstElementChild.textContent='已复制'+label(i)
+     btn.classList.add('done')
+     message(label(i)+'已复制。'+(i?'粘到同一篇草稿的正文末尾。':'粘到微信空白正文。')+(i+1<parts.length?'等图片上传完成，再复制'+label(i+1)+'。':'保存草稿并用手机预览。'))
+     if(current()!==i)show(i)
+   }
+ })
+ $('view').onchange=()=>show(current())
+ $('layout').onchange=()=>{parts.forEach((p,i)=>clearMark(i));show(current());message('布局已切换，请重新复制。')}
+ message('标题和摘要单独复制。'+(parts.length>1?'每段粘贴后，等图片上传完成再继续。':'粘贴后请先保存草稿，再用手机预览。'))
+ show(0)
+}
+function pasted(e){
+ e.preventDefault()
+ const t=document.createElement('template')
+ t.innerHTML=e.clipboardData.getData('text/html')
+ return t.content
+}
+function hosted(value){
+ try{
+   const u=new URL(value)
+   if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
+     (/^mmbiz[0-9a-z-]*[.]qpic[.]cn$/.test(u.hostname)||u.hostname==='mmbiz.qlogo.cn'))return u.href
+ }catch{}
+}
+$('urls').onpaste=e=>{
+ const i=current(),keys=ids(parts[i])
+ const list=[...pasted(e).querySelectorAll('img')].map(el=>hosted(el.getAttribute('data-src'))||hosted(el.getAttribute('src')))
+ if(!keys.length||keys.length!==list.length||list.some(u=>!u)){
+   $('bound').textContent='未更改。请只复制本段对应的 '+keys.length+' 张已上传的微信图片。'
+   return
+ }
+ bound.set(i,new Map(keys.map((k,j)=>[k,list[j]])))
+ clearMark(i)
+ refreshBound()
+}
+$('reset').onclick=()=>{bound.delete(current());clearMark(current());refreshBound()}
+$('check').onpaste=e=>{
+ const t=pasted(e)
+ const tracks=[...t.querySelectorAll('[style]')].filter(n=>['auto','scroll'].includes(n.style.overflowX)&&n.querySelectorAll('img').length>1)
+ $('result').textContent='图片 '+t.querySelectorAll('img').length+' / '+images.length+'，横滑组 '+tracks.length+' / '+(slide()?galleries:0)+'。'
+}
+$('paper').onkeydown=e=>{
+ if(e.target.hasAttribute('tabindex')&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault()
+   e.target.scrollBy({left:e.target.clientWidth*(e.key==='ArrowLeft'?-1:1),behavior:'smooth'})
+ }
+}
+init()
+</script>
+</html>

@@ -1,0 +1,16 @@
+{
+  "title": "沿着海岸，收集一天的蓝",
+  "summary": "从清晨的灯塔到入夜的船灯，沿海岸走一趟，看看海水换了几次颜色。",
+  "blocks": [
+    {"image": "images/dawn.png"},
+    "天还没亮透，灯塔先熄了。沿着防波堤向东走，太阳从海上升起，水面浮出一条细细的金线。",
+    {"heading": "01　风从海上来"},
+    "到了正午，风把云吹向山那边。帆船出港，越过一道道深浅不同的蓝。",
+    {"gallery": ["images/sail.png", "images/bay.png", "images/isle.png"], "caption": "从港口到外海"},
+    "过了岬角，风小了。船在背风的水湾停下。",
+    {"heading": "02　等一盏灯亮"},
+    "日落后，灯塔的光又扫过堤岸。早上出去的船，一艘接一艘回来了。",
+    {"gallery": ["images/sunset.png", "images/dusk.png", "images/night.png"], "caption": "落日、暮色与归航"},
+    "沿着早晨出发的路往回走，最后一点蓝还留在天边。"
+  ]
+}

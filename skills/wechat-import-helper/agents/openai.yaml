@@ -1,0 +1,4 @@
+interface:
+  display_name: "微信公众号导入助手"
+  short_description: "把文稿和照片排成可分段复制到公众号的图文，支持手机横滑浏览"
+  default_prompt: "请用 $wechat-import-helper 将我的文稿和照片排成公众号图文，保留横滑图集，生成可分两次粘贴的离线导入页。"
